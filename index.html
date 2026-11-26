@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>JURNAL Rekap Pro</title>
+  <title>MT5 Rekap Pro</title>
   <meta name="application-name" content="MT5 Rekap Pro" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -1785,7 +1785,10 @@ Data sekarang akan diganti.`)) return;
 
     function parseOneTrade(block) {
       if (!block || !block.trim()) return null;
-      const full = block.replace(/\s+/g, ' ').trim();
+
+      // Bersihkan spasi di tengah angka ribuan (misal "3 619.639" -> "3619.639", "3 620.607" -> "3620.607")
+      const normalizedSpacedNums = block.replace(/(?<=\d)\s+(?=\d)/g, '');
+      const full = normalizedSpacedNums.replace(/\s+/g, ' ').trim();
 
       const CURRENCY_CODES = new Set(['CHC', 'CHF', 'USD', 'USC', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'NZD', 'IDR', 'SGD', 'HKD']);
       const isCurrencyToken = (tok) => {
@@ -1804,11 +1807,11 @@ Data sekarang akan diganti.`)) return;
           const pair = `${left}/${right}`;
           if (!isCurrencyToken(pair)) return normalizePairSymbol(pair);
         }
-        // 2. Cari alias pair populer meski OCR sedikit meleset (misal XAUJ/USD, XAUUSD, BTCUSD)
-        const knownMatch = str.match(/\b(XAU[A-Z0-9]*\s*\/?\s*USD|XAG[A-Z0-9]*\s*\/?\s*USD|BTC[A-Z0-9]*\s*\/?\s*USD|ETH[A-Z0-9]*\s*\/?\s*USD|SOL[A-Z0-9]*\s*\/?\s*USD|EUR\s*\/?\s*USD|GBP\s*\/?\s*USD|AUD\s*\/?\s*USD|USD\s*\/?\s*JPY|USD\s*\/?\s*CHF|USD\s*\/?\s*CAD)\b/i);
+        // 2. Cari alias pair populer termasuk suffix cent/micro seperti XAUUSDc, BTCUSDc, EURUSDm
+        const knownMatch = str.match(/\b(XAU[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|XAG[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|BTC[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|ETH[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|SOL[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|EUR\s*\/?\s*USD[A-Za-z0-9]*|GBP\s*\/?\s*USD[A-Za-z0-9]*|AUD\s*\/?\s*USD[A-Za-z0-9]*|USD\s*\/?\s*JPY[A-Za-z0-9]*|USD\s*\/?\s*CHF[A-Za-z0-9]*|USD\s*\/?\s*CAD[A-Za-z0-9]*)\b/i);
         if (knownMatch) return normalizePairSymbol(knownMatch[1]);
 
-        // 3. Cari token 6 huruf (pair forex/kripto tanpa slash) yang bukan kode mata uang tunggal
+        // 3. Cari token 6+ huruf (pair forex/kripto tanpa slash) yang bukan kode mata uang tunggal
         const sixMatch = str.match(/\b([A-Za-z]{6}[A-Za-z0-9c.#_-]{0,4})\b/g) || [];
         for (const cand of sixMatch) {
           const base3 = cand.slice(0, 3).toUpperCase();
@@ -1821,7 +1824,7 @@ Data sekarang akan diganti.`)) return;
       };
 
       let symbol = null, type = null, volume = null;
-      const sm = full.match(/\b([A-Za-z0-9\s\/_.-]{2,16}?)\s*[,:]?\s*(buy|sell|long|short|beli|jual)\s+([\d.,]+)/i);
+      const sm = full.match(/\b([A-Za-z0-9\s\/_.-]{2,18}?)\s*[,:]?\s*(buy|sell|long|short|beli|jual)\s+([\d.,]+)/i);
       if (sm) {
         const candidateSym = extractPairFromText(sm[1]);
         if (candidateSym) {
@@ -1841,8 +1844,7 @@ Data sekarang akan diganti.`)) return;
         symbol = extractPairFromText(full);
       }
 
-      // Jika di screenshot ada harga emas/BTC (> 500) dan arah beli/jual tapi simbol gagal terbaca, fallback ke XAU/USD jika ada "pada/at" + harga 4 digit
-      if (!symbol && /\b(buy|sell|beli|jual)\b/i.test(full) && /\b3\d{3}\b/.test(full)) {
+      if (!symbol && /\b(buy|sell|long|short|beli|jual)\b/i.test(full) && /\b3\d{3}\b/.test(full)) {
         symbol = 'XAU/USD';
       }
 
@@ -1862,19 +1864,23 @@ Data sekarang akan diganti.`)) return;
       const padaMatch = full.match(/(?:beli|jual|buy|sell)\s+[\d.,]+\s+(?:pada|at|@)\s+([\d.,]+)/i);
       if (padaMatch) openPrice = parsePriceToken(padaMatch[1]);
 
-      const openLbl = full.match(/(?:harga pembukaan|open price)\s*([\d.,]+)/i);
-      if (openLbl) openPrice = parsePriceToken(openLbl[1]);
+      const openLbl = full.match(/(?:harga pembukaan|open price|buka)\s*[:#]?\s*([\d.]{4,})/i);
+      if (openLbl && !/\d{4}[.\-]\d{2}[.\-]\d{2}/.test(openLbl[1])) {
+        const pVal = parsePriceToken(openLbl[1]);
+        if (pVal !== null && pVal > 10) openPrice = pVal;
+      }
 
       const closeLbl = full.match(/(?:harga penutupan|close price)\s*([\d.,]+)/i);
       if (closeLbl) closePrice = parsePriceToken(closeLbl[1]);
 
-      const slLbl = full.match(/(?:batas rugi|stop loss)\s*([\d.,]+)/i);
+      const slLbl = full.match(/(?:batas rugi|stop loss|s\s*\/\s*l)\s*[:#]?\s*([\d.,]+)/i);
       if (slLbl) slPrice = parsePriceToken(slLbl[1]);
 
-      const tpLbl = full.match(/(?:batas untung|take profit)\s*([\d.,]+)/i);
+      const tpLbl = full.match(/(?:batas untung|take profit|t\s*\/\s*p)\s*[:#]?\s*([\d.,]+)/i);
       if (tpLbl) tpPrice = parsePriceToken(tpLbl[1]);
 
-      const pm = full.match(/([\d\s,]{3,}\.\d+)\s*[→\->»]+\s*([\d\s,]{3,}\.\d+)/);
+      // Deteksi pola harga open -> close (termasuk panah OCR seperti ->, >, », ->, atau spasi setelah harga close)
+      const pm = full.match(/([\d.,]{3,}\.\d{2,5})\s*(?:→|->|–>|—>|»|>|›)\s*([\d.,]{3,}\.\d{2,5})/);
       if (pm) {
         openPrice = parsePriceToken(pm[1]);
         closePrice = parsePriceToken(pm[2]);
@@ -1882,7 +1888,7 @@ Data sekarang akan diganti.`)) return;
 
       // Kumpulkan semua angka harga/level agar tidak pernah tertukar sebagai profit/loss
       const excludedPriceValues = [openPrice, closePrice, slPrice, tpPrice].filter(v => v !== null && Number.isFinite(v));
-      const allPriceLikeTokens = full.match(/\b\d{1,2}[.,]\d{3}(?:[.,]\d{1,3})?\b/g) || [];
+      const allPriceLikeTokens = full.match(/\b\d{1,3}[.,]\d{3}(?:[.,]\d{1,3})?\b/g) || [];
       for (const pt of allPriceLikeTokens) {
         const pv = parsePriceToken(pt);
         if (pv !== null) excludedPriceValues.push(pv);
@@ -1890,7 +1896,6 @@ Data sekarang akan diganti.`)) return;
 
       const isPriceLevel = (val) => {
         if (val === null || !Number.isFinite(val)) return false;
-        // Harga emas / indeks / kripto di atas 500 yang cocok dengan harga open/close/SL/TP atau format 3 desimal harga
         if (Math.abs(val) > 500) return true;
         return excludedPriceValues.some(ev => Math.abs(Math.abs(val) - Math.abs(ev)) < 0.05);
       };
@@ -1898,13 +1903,12 @@ Data sekarang akan diganti.`)) return;
       let profit = null;
       let detectedCurrency = null;
 
-      // 1. Cari nominal profit/loss eksplisit di dekat satuan mata uang (CHC / CHF / USD / USC), abaikan "0.00 CHC" (Komisi)
+      // 1. Cari nominal profit/loss eksplisit di dekat satuan mata uang (CHC / CHF / USD / USC), abaikan Swap / Komisi / #Tiket / Tanggal
       const currMatches = [...full.matchAll(/([+\-–—−]?\s*\d{1,6}[.,]\d{2})\s*(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR)\b/gi)];
       for (const m of currMatches) {
-        // Lewati jika tepat setelah kata Komisi / Commission / Swap
         const idx = m.index || 0;
-        const prefix = full.slice(Math.max(0, idx - 20), idx).toLowerCase();
-        if (/komisi|commission|swap/.test(prefix)) continue;
+        const prefix = full.slice(Math.max(0, idx - 25), idx).toLowerCase();
+        if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|buka|open/.test(prefix)) continue;
         const cand = parseNumber(m[1]);
         if (cand !== null && Math.abs(cand) > 0.004 && !isPriceLevel(cand)) {
           profit = cand;
@@ -1913,6 +1917,22 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
+      // 2. Pola khusus kartu riwayat MT5: setelah harga close (3 desimal), angka 2 desimal (positif tanpa '+' maupun negatif dengan '-') adalah Profit/Loss!
+      // Contoh: "3619.639 -> 3620.607 40.46" atau "3619.639 -> 3615.100 -226.90"
+      if (profit === null && pm) {
+        const afterClose = full.slice((pm.index || 0) + pm[0].length);
+        // Potong sebelum #tiket atau S/L atau T/P
+        const profitZone = afterClose.split(/(?=#\d+|\b(?:s\s*\/\s*l|t\s*\/\s*p|buka|swap|komisi|stop loss|take profit)\b)/i)[0];
+        const pCandMatch = profitZone.match(/([+\-–—−]?\s*\d{1,5}[.,]\d{2})(?!\d)/);
+        if (pCandMatch) {
+          const cand = parseNumber(pCandMatch[1]);
+          if (cand !== null && !isPriceLevel(cand)) {
+            profit = cand;
+          }
+        }
+      }
+
+      // 3. Label eksplisit Profit / Loss / Untung / Rugi
       if (profit === null) {
         const lblMatch = full.match(/(?:profit|loss|untung|rugi|hasil|net)\s*[:=]?\s*([+\-–—−]?\s*[\d,]{1,6}(?:[.,]\d{1,2})?)/i);
         if (lblMatch) {
@@ -1926,6 +1946,7 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
+      // 4. Angka bertanda + atau - eksplisit
       if (profit === null) {
         const signedMatches = full.match(/[+\-–—−]\s*[\d,]{1,6}(?:[.,]\d{1,2})?/g) || [];
         const signedCands = signedMatches
@@ -1934,27 +1955,28 @@ Data sekarang akan diganti.`)) return;
         if (signedCands.length) profit = signedCands[signedCands.length - 1];
       }
 
+      // 5. Angka 2 desimal (misal 40.46 atau -12.30) pada baris terpisah (bukan Swap / Komisi / Harga)
       if (profit === null) {
-        const lines = block.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        for (let i = lines.length - 1; i >= 0; i--) {
+        const lines = normalizedSpacedNums.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
-          if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|waktu|time|harga|price/i.test(line)) continue;
-          const m = line.match(/^[+\-–—−]?\s*(\d{1,5}[.,]\d{2})\s*(?:CHC|CHF|USD|USC|EUR|GBP|JPY)?$/i);
+          if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|waktu|time|harga|price|buka|s\s*\/\s*l|t\s*\/\s*p|^#/i.test(line)) continue;
+          // Lewati baris yang merupakan timestamp (mengandung ':' jam:menit)
+          if (/\d{1,2}:\d{2}/.test(line)) continue;
+          const m = line.match(/^([+\-–—−]?\s*\d{1,5}[.,]\d{2})\s*(?:CHC|CHF|USD|USC|EUR|GBP|JPY)?$/i);
           if (m) {
             const cand = parseNumber(m[1]);
-            if (cand !== null && Math.abs(cand) > 0.004 && !isPriceLevel(cand)) {
-              profit = /^[-–—−]/.test(line.trim()) ? -Math.abs(cand) : cand;
+            if (cand !== null && !isPriceLevel(cand)) {
+              profit = cand;
               break;
             }
           }
         }
       }
 
-      // 2. Jika screenshot kartu MT5 hanya menampilkan Header (#4497474781, XAU/USD, Jual 0.05 pada 3713.132 -> 3701.958) tanpa angka profit eksplisit,
-      // hitung estimasi profit dari selisih harga & volume jika tersedia, atau biarkan null agar user bisa cek/isi tanpa angka harga 3719 yang salah
+      // 6. Fallback hitung dari selisih harga & volume jika profit tetap tidak terbaca
       if (profit === null && openPrice !== null && closePrice !== null && volume !== null) {
         const diff = (type === 'sell' || type === 'short') ? (openPrice - closePrice) : (closePrice - openPrice);
-        // Untuk XAU/USD pada akun cent (CHC/USC), 1 lot = 100 oz, selisih harga * volume * 100
         if (/XAU/i.test(symbol || '')) {
           profit = Number((diff * volume * 100).toFixed(2));
         }
@@ -1962,7 +1984,7 @@ Data sekarang akan diganti.`)) return;
 
       if (profit !== null && profit > 0) {
         const absStr = String(Math.abs(profit)).replace('.', '[.,]');
-        if (new RegExp('[-–—−]\s*' + absStr).test(block)) {
+        if (new RegExp('[-–—−]\s*' + absStr).test(normalizedSpacedNums)) {
           profit = -Math.abs(profit);
         }
       }
@@ -3413,4 +3435,4 @@ Data sekarang akan diganti.`)) return;
   </script>
 </body>
 </html>
-Processed and analyzed in code
+Analyzing
