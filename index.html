@@ -1645,6 +1645,7 @@ Data sekarang akan diganti.`)) return;
         const total = list.reduce((s, t) => s + (t.profit || 0), 0);
         const curr = list[0].currency || '';
         txt.textContent = `✅ Ketemu ${list.length} trade unik · Total ${formatMoney(total, curr)}`;
+        syncCurrencySelectFromParsed(list);
         document.getElementById('btnTambah').disabled = false;
         renderOcrPreview(list);
       } else {
@@ -1978,10 +1979,10 @@ Data sekarang akan diganti.`)) return;
         if (pv !== null) excludedPriceValues.push(pv);
       }
 
-      const isPriceLevel = (val) => {
+      const isPriceLevel = (val, rawToken = '') => {
         if (val === null || !Number.isFinite(val)) return false;
-        if (Math.abs(val) > 500) return true;
-        return excludedPriceValues.some(ev => Math.abs(Math.abs(val) - Math.abs(ev)) < 0.05);
+        if (rawToken && /^[+-]?\d+[.,]\d{3,5}$/.test(String(rawToken).trim())) return true;
+        return excludedPriceValues.some(ev => Math.abs(Math.abs(val) - Math.abs(ev)) < 0.005);
       };
 
       let profit = null;
@@ -2049,10 +2050,11 @@ Data sekarang akan diganti.`)) return;
 
       // 4. Angka bertanda + atau - eksplisit
       if (profit === null) {
-        const signedMatches = full.match(/[+\-–—−]\s*[\d,]{1,6}(?:[.,]\d{1,2})?/g) || [];
+        const signedMatches = full.match(/[+\-–—−]\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+\-–—−]\s*\d+(?:[.,]\d{1,2})?/g) || [];
         const signedCands = signedMatches
-          .map(parseNumber)
-          .filter(v => v !== null && Math.abs(v) < 500 && Math.abs(v) > 0.004 && !isPriceLevel(v));
+          .map(tok => ({ tok, v: parseNumber(tok) }))
+          .filter(item => item.v !== null && Math.abs(item.v) > 0.004 && !isPriceLevel(item.v, item.tok))
+          .map(item => item.v);
         if (signedCands.length) profit = signedCands[signedCands.length - 1];
       }
 
@@ -2091,7 +2093,8 @@ Data sekarang akan diganti.`)) return;
       }
 
       if (!detectedCurrency) {
-        const anyCurr = full.match(/\b(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT)\b|(?:US\$|A\$|C\$|€|£|¥|Rp)/i);
+        const withoutPairs = full.replace(/\b[A-Za-z]{2,6}\s*[\/\\|]\s*[A-Za-z]{2,6}\b/g, ' ');
+        const anyCurr = withoutPairs.match(/\b(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT)\b|(?:US\$|A\$|C\$|€|£|¥|Rp)/i);
         if (anyCurr) detectedCurrency = mapCurrSym(anyCurr[1] || anyCurr[0]);
       }
 
@@ -2297,6 +2300,10 @@ Data sekarang akan diganti.`)) return;
 
       const note = document.getElementById('tradeNote').value.trim();
       const setup = document.getElementById('tradeSetup')?.value || '';
+      const acc = getActiveAccount();
+      if (acc && trades.length === 0 && baru[0]?.currency) {
+        acc.currency = baru[0].currency;
+      }
       for (const data of [...baru].reverse()) {
         trades.unshift({
           ...data,
@@ -3725,8 +3732,6 @@ Data sekarang akan diganti.`)) return;
 
     ensureDefaultAccounts();
     renderAccountBar();
-    loadTrades();
-    loadBalanceLogs();
     loadTargets();
     loadEvalLogsStorage();
     loadChecklist();
@@ -3735,4 +3740,4 @@ Data sekarang akan diganti.`)) return;
   </script>
 </body>
 </html>
-Processed and analyzed in code
+Analyzing
