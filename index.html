@@ -549,6 +549,33 @@
       display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 13px;
     }
     .backup-row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .account-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px 4px; flex-wrap: wrap;
+    }
+    .account-pills {
+      display: flex; align-items: center; gap: 6px; overflow-x: auto;
+      scrollbar-width: none; padding-bottom: 2px; flex: 1; min-width: 180px;
+    }
+    .account-pills::-webkit-scrollbar { display: none; }
+    .acc-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 12px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card2); color: var(--muted); font-family: inherit;
+      font-size: 0.74rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .acc-pill .acc-badge {
+      font-size: 0.62rem; padding: 1px 6px; border-radius: 6px;
+      background: rgba(255,255,255,0.06); color: var(--muted);
+    }
+    .acc-pill.active {
+      background: linear-gradient(135deg, rgba(251,191,36,0.2), rgba(20,184,166,0.18));
+      border-color: var(--gold); color: var(--text);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+    }
+    .acc-pill.active .acc-badge { background: rgba(251,191,36,0.22); color: var(--gold2); }
+    .account-actions { display: flex; gap: 5px; align-items: center; }
   </style>
 </head>
 <body>
@@ -563,6 +590,15 @@
       </div>
     </div>
     <input type="file" id="backupInput" accept=".json" />
+
+    <div class="account-bar" id="accountBar">
+      <div class="account-pills" id="accountPills"></div>
+      <div class="account-actions">
+        <button class="btn btn-ghost btn-sm" onclick="tambahAkunBaru()" title="Tambah Akun / Jurnal Baru">+ Akun</button>
+        <button class="btn btn-ghost btn-sm" onclick="renameAkunAktif()" title="Ganti Nama Akun">✎</button>
+        <button class="btn btn-ghost btn-sm" id="btnHapusAkun" onclick="hapusAkunAktif()" title="Hapus Akun Aktif">🗑</button>
+      </div>
+    </div>
 
     <div class="content">
       <div class="install-banner" id="installBanner">
@@ -695,11 +731,18 @@
             <div class="field">
               <label>Mata Uang</label>
               <select id="defaultCurrency">
-                <option value="AUTO">Auto</option>
+                <option value="AUTO">Auto (Deteksi)</option>
                 <option value="CHC">CHC (Cent CHF)</option>
-                <option value="CHF">CHF</option>
-                <option value="USD">USD</option>
                 <option value="USC">USC (Cent USD)</option>
+                <option value="USD">USD ($)</option>
+                <option value="CHF">CHF</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="JPY">JPY (¥)</option>
+                <option value="AUD">AUD (A$)</option>
+                <option value="CAD">CAD (C$)</option>
+                <option value="IDR">IDR (Rp)</option>
+                <option value="USDT">USDT</option>
               </select>
             </div>
             <div class="field">
@@ -1198,6 +1241,7 @@
 
     function saveTrades() {
       localStorage.setItem('mt5_trades', JSON.stringify(trades));
+      persistAccounts();
     }
 
     function loadTrades() {
@@ -1217,10 +1261,12 @@
       localStorage.setItem('mt5_init_balance', document.getElementById('initialBalance').value);
       localStorage.setItem('mt5_target_profit', document.getElementById('targetProfit').value);
       localStorage.setItem('mt5_target_loss', document.getElementById('targetLoss').value);
+      persistAccounts();
     }
 
     function saveBalanceLogs() {
       localStorage.setItem('mt5_balance_logs', JSON.stringify(balanceLogs));
+      persistAccounts();
     }
 
     function loadBalanceLogs() {
@@ -1319,10 +1365,13 @@
     }
 
     function loadTargets() {
-      const initBal = localStorage.getItem('mt5_init_balance') || '';
+      const acc = getActiveAccount();
+      const initBal = (acc && acc.initialBalance !== undefined) ? acc.initialBalance : (localStorage.getItem('mt5_init_balance') || '');
+      const tpVal = (acc && acc.targetProfit !== undefined) ? acc.targetProfit : (localStorage.getItem('mt5_target_profit') || '');
+      const tlVal = (acc && acc.targetLoss !== undefined) ? acc.targetLoss : (localStorage.getItem('mt5_target_loss') || '');
       document.getElementById('initialBalance').value = initBal;
-      document.getElementById('targetProfit').value = localStorage.getItem('mt5_target_profit') || '';
-      document.getElementById('targetLoss').value = localStorage.getItem('mt5_target_loss') || '';
+      document.getElementById('targetProfit').value = tpVal;
+      document.getElementById('targetLoss').value = tlVal;
       if (initBal) {
         const totalTradeNet = trades.reduce((s, t) => s + (t.profit || 0), 0);
         const totalDep = balanceLogs.filter(x => x.type === 'deposit').reduce((s, x) => s + x.amount, 0);
@@ -1434,6 +1483,7 @@ Data sekarang akan diganti.`)) return;
           if (data.evalLogs && typeof data.evalLogs === 'object') {
             evalLogs = data.evalLogs;
             localStorage.setItem('mt5_eval_logs', JSON.stringify(evalLogs));
+      persistAccounts();
             loadEvalJournal();
           }
           saveTrades();
@@ -1790,7 +1840,7 @@ Data sekarang akan diganti.`)) return;
       const normalizedSpacedNums = block.replace(/(?<=\d)\s+(?=\d)/g, '');
       const full = normalizedSpacedNums.replace(/\s+/g, ' ').trim();
 
-      const CURRENCY_CODES = new Set(['CHC', 'CHF', 'USD', 'USC', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'NZD', 'IDR', 'SGD', 'HKD']);
+      const CURRENCY_CODES = new Set(['CHC', 'CHF', 'USD', 'USC', 'EUR', 'GBP', 'JPY', 'AUD', 'CAD', 'NZD', 'IDR', 'SGD', 'HKD', 'USDT']);
       const isCurrencyToken = (tok) => {
         if (!tok) return false;
         const up = String(tok).toUpperCase().replace(/[^A-Z]/g, '');
@@ -1904,15 +1954,32 @@ Data sekarang akan diganti.`)) return;
       let detectedCurrency = null;
 
       // 1. Cari nominal profit/loss eksplisit di dekat satuan mata uang (CHC / CHF / USD / USC), abaikan Swap / Komisi / #Tiket / Tanggal
-      const currMatches = [...full.matchAll(/([+\-–—−]?\s*\d{1,6}[.,]\d{2})\s*(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR)\b/gi)];
+      const currMatches = [...full.matchAll(/(?:(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT|US\$|A\$|C\$|€|£|¥|Rp)\s*)?([+\-–—−]?\s*\d{1,7}[.,]\d{1,2})\s*(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT|US\$|A\$|C\$|€|£|¥|Rp)?\b/gi)];
+      const mapCurrSym = (rawSym) => {
+        if (!rawSym) return null;
+        const u = String(rawSym).toUpperCase().trim();
+        if (u === '€') return 'EUR';
+        if (u === '£') return 'GBP';
+        if (u === '¥') return 'JPY';
+        if (u === 'A$') return 'AUD';
+        if (u === 'C$') return 'CAD';
+        if (u === 'US$') return 'USD';
+        if (u === 'RP') return 'IDR';
+        return u;
+      };
       for (const m of currMatches) {
+        const preCurr = mapCurrSym(m[1]);
+        const numTok = m[2];
+        const postCurr = mapCurrSym(m[3]);
+        const pairCurr = preCurr || postCurr;
+        if (!pairCurr) continue;
         const idx = m.index || 0;
         const prefix = full.slice(Math.max(0, idx - 25), idx).toLowerCase();
         if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|buka|open/.test(prefix)) continue;
-        const cand = parseNumber(m[1]);
+        const cand = parseNumber(numTok);
         if (cand !== null && Math.abs(cand) > 0.004 && !isPriceLevel(cand)) {
           profit = cand;
-          detectedCurrency = m[2].toUpperCase();
+          detectedCurrency = pairCurr;
           break;
         }
       }
@@ -1990,8 +2057,8 @@ Data sekarang akan diganti.`)) return;
       }
 
       if (!detectedCurrency) {
-        const anyCurr = full.match(/\b(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR)\b/i);
-        if (anyCurr) detectedCurrency = anyCurr[1].toUpperCase();
+        const anyCurr = full.match(/\b(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT)\b|(?:US\$|A\$|C\$|€|£|¥|Rp)/i);
+        if (anyCurr) detectedCurrency = mapCurrSym(anyCurr[1] || anyCurr[0]);
       }
 
       const selectedCurr = document.getElementById('defaultCurrency')?.value || 'AUTO';
@@ -2837,6 +2904,7 @@ Data sekarang akan diganti.`)) return;
         evalLogs[key] = { good, mistake, focus, updatedAt: new Date().toISOString() };
       }
       localStorage.setItem('mt5_eval_logs', JSON.stringify(evalLogs));
+      persistAccounts();
       const badge = document.getElementById('evalSavedBadge');
       if (badge) {
         badge.textContent = '✓ Tersimpan';
@@ -3425,6 +3493,203 @@ Data sekarang akan diganti.`)) return;
       }).join('') || '<div class="empty-state"><p>Tidak ada trade di filter ini</p></div>';
     }
 
+    const ACCOUNTS_STORAGE_KEY = 'mt5_accounts_v1';
+    const ACTIVE_ACC_KEY = 'mt5_active_account_id';
+    let accounts = [];
+    let activeAccountId = null;
+
+    function getActiveAccount() {
+      return accounts.find(a => a.id === activeAccountId) || accounts[0] || null;
+    }
+
+    function ensureDefaultAccounts() {
+      let loaded = [];
+      try {
+        const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) loaded = parsed;
+        }
+      } catch (e) { loaded = []; }
+
+      if (!loaded.length) {
+        // Migrasi data lama bila ada
+        let legacyTrades = [];
+        try {
+          const lt = JSON.parse(localStorage.getItem('mt5_trades') || '[]');
+          if (Array.isArray(lt)) legacyTrades = lt.map(sanitizeTradeItem).filter(Boolean);
+        } catch (e) {}
+
+        let legacyBalLogs = [];
+        try {
+          const lb = JSON.parse(localStorage.getItem('mt5_balance_logs') || '[]');
+          if (Array.isArray(lb)) legacyBalLogs = lb;
+        } catch (e) {}
+
+        let legacyEval = {};
+        try {
+          const le = JSON.parse(localStorage.getItem('mt5_eval_logs') || '{}');
+          if (le && typeof le === 'object') legacyEval = le;
+        } catch (e) {}
+
+        const acc1 = {
+          id: 'acc-1',
+          name: 'Akun 1 · Cent CHC',
+          currency: 'CHC',
+          initialBalance: localStorage.getItem('mt5_init_balance') || '',
+          targetProfit: localStorage.getItem('mt5_target_profit') || '',
+          targetLoss: localStorage.getItem('mt5_target_loss') || '',
+          trades: legacyTrades,
+          balanceLogs: legacyBalLogs,
+          evalLogs: legacyEval
+        };
+        const acc2 = {
+          id: 'acc-2',
+          name: 'Akun 2 · USD / Jurnal',
+          currency: 'USD',
+          initialBalance: '',
+          targetProfit: '',
+          targetLoss: '',
+          trades: [],
+          balanceLogs: [],
+          evalLogs: {}
+        };
+        loaded = [acc1, acc2];
+      }
+
+      accounts = loaded;
+      const savedActive = localStorage.getItem(ACTIVE_ACC_KEY);
+      activeAccountId = accounts.some(a => a.id === savedActive) ? savedActive : accounts[0].id;
+      persistAccounts();
+      syncGlobalsFromActiveAccount();
+    }
+
+    function persistAccounts() {
+      syncGlobalsToActiveAccount();
+      try {
+        localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+        if (activeAccountId) localStorage.setItem(ACTIVE_ACC_KEY, activeAccountId);
+      } catch (e) {}
+    }
+
+    function syncGlobalsFromActiveAccount() {
+      const acc = getActiveAccount();
+      if (!acc) return;
+      trades = Array.isArray(acc.trades) ? acc.trades.map(sanitizeTradeItem).filter(Boolean) : [];
+      balanceLogs = Array.isArray(acc.balanceLogs) ? acc.balanceLogs : [];
+      evalLogs = (acc.evalLogs && typeof acc.evalLogs === 'object') ? acc.evalLogs : {};
+      const currSel = document.getElementById('defaultCurrency');
+      if (currSel && acc.currency) {
+        const exists = [...currSel.options].some(o => o.value === acc.currency);
+        if (exists) currSel.value = acc.currency;
+      }
+    }
+
+    function syncGlobalsToActiveAccount() {
+      const acc = getActiveAccount();
+      if (!acc) return;
+      acc.trades = trades;
+      acc.balanceLogs = balanceLogs;
+      acc.evalLogs = evalLogs;
+      acc.initialBalance = document.getElementById('initialBalance')?.value ?? (acc.initialBalance || '');
+      acc.targetProfit = document.getElementById('targetProfit')?.value ?? (acc.targetProfit || '');
+      acc.targetLoss = document.getElementById('targetLoss')?.value ?? (acc.targetLoss || '');
+      const currSel = document.getElementById('defaultCurrency');
+      if (currSel && currSel.value && currSel.value !== 'AUTO') {
+        acc.currency = currSel.value;
+      }
+    }
+
+    function renderAccountBar() {
+      const pillsEl = document.getElementById('accountPills');
+      const delBtn = document.getElementById('btnHapusAkun');
+      if (!pillsEl) return;
+      pillsEl.innerHTML = accounts.map(acc => {
+        const isActive = acc.id === activeAccountId;
+        const cnt = Array.isArray(acc.trades) ? acc.trades.length : 0;
+        const net = (acc.trades || []).reduce((s, t) => s + (Number(t.profit) || 0), 0);
+        const c = acc.currency || 'CHC';
+        return `<button class="acc-pill${isActive ? ' active' : ''}" onclick="switchAccount('${escapeHTML(acc.id)}')">
+          <span>${escapeHTML(acc.name)}</span>
+          <span class="acc-badge">${cnt}t · ${formatMoney(net, c)}</span>
+        </button>`;
+      }).join('');
+      if (delBtn) delBtn.disabled = accounts.length <= 1;
+    }
+
+    function switchAccount(id) {
+      if (!id || id === activeAccountId) return;
+      persistAccounts();
+      activeAccountId = id;
+      localStorage.setItem(ACTIVE_ACC_KEY, activeAccountId);
+      activeCurrencyFilter = null;
+      activePairFilter = null;
+      activeSetupFilter = null;
+      activeTagFilter = null;
+      syncGlobalsFromActiveAccount();
+      loadTargets();
+      loadEvalJournal();
+      renderAccountBar();
+      render();
+    }
+
+    function tambahAkunBaru() {
+      persistAccounts();
+      const idx = accounts.length + 1;
+      const nameInput = prompt('Nama Akun / Jurnal Baru:', `Akun ${idx}`);
+      if (nameInput === null) return;
+      const name = (nameInput.trim() || `Akun ${idx}`).slice(0, 32);
+      const currInput = (prompt('Mata uang utama akun (CHC, USC, USD, CHF, EUR, GBP, JPY, AUD, CAD, IDR, USDT):', idx === 1 ? 'CHC' : 'USD') || 'USD').trim().toUpperCase();
+      const newAcc = {
+        id: makeId(),
+        name,
+        currency: currInput || 'USD',
+        initialBalance: '',
+        targetProfit: '',
+        targetLoss: '',
+        trades: [],
+        balanceLogs: [],
+        evalLogs: {}
+      };
+      accounts.push(newAcc);
+      activeAccountId = newAcc.id;
+      syncGlobalsFromActiveAccount();
+      persistAccounts();
+      loadTargets();
+      loadEvalJournal();
+      renderAccountBar();
+      render();
+    }
+
+    function renameAkunAktif() {
+      const acc = getActiveAccount();
+      if (!acc) return;
+      const nextName = prompt('Ubah nama akun aktif:', acc.name);
+      if (nextName === null) return;
+      const cleaned = nextName.trim().slice(0, 32);
+      if (!cleaned) return;
+      acc.name = cleaned;
+      persistAccounts();
+      renderAccountBar();
+    }
+
+    function hapusAkunAktif() {
+      if (accounts.length <= 1) return alert('Minimal harus ada 1 akun aktif.');
+      const acc = getActiveAccount();
+      if (!acc) return;
+      if (!confirm(`Hapus "${acc.name}" beserta seluruh catatan trade di dalamnya?`)) return;
+      accounts = accounts.filter(a => a.id !== acc.id);
+      activeAccountId = accounts[0].id;
+      syncGlobalsFromActiveAccount();
+      persistAccounts();
+      loadTargets();
+      loadEvalJournal();
+      renderAccountBar();
+      render();
+    }
+
+    ensureDefaultAccounts();
+    renderAccountBar();
     loadTrades();
     loadBalanceLogs();
     loadTargets();
