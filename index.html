@@ -730,7 +730,7 @@
           <div class="extra-inputs">
             <div class="field">
               <label>Mata Uang</label>
-              <select id="defaultCurrency">
+              <select id="defaultCurrency" onchange="onAccountCurrencySelectChange()">
                 <option value="AUTO">Auto (Deteksi)</option>
                 <option value="CHC">CHC (Cent CHF)</option>
                 <option value="USC">USC (Cent USD)</option>
@@ -804,7 +804,7 @@
             <span style="font-size:0.65rem;color:var(--muted)">XAU / Forex</span>
           </div>
           <div class="grid-3">
-            <div class="field"><label>Saldo (CHC)</label><input type="number" id="calcBalance" placeholder="1000" step="any" /></div>
+            <div class="field"><label id="calcBalLabel">Saldo Akun</label><input type="number" id="calcBalance" placeholder="1000" step="any" /></div>
             <div class="field"><label>Risiko (%)</label><input type="number" id="calcRiskPct" placeholder="2" value="2" step="any" /></div>
             <div class="field"><label>Jarak SL (Pips)</label><input type="number" id="calcSlPips" placeholder="50" value="50" step="any" /></div>
           </div>
@@ -815,7 +815,7 @@
             </div>
             <div style="text-align:right">
               <div class="cr-sub">Maksimal Risiko</div>
-              <div style="font-size:0.82rem;font-weight:700;color:var(--red)" id="calcRiskAmt">-20.00 CHC</div>
+              <div style="font-size:0.82rem;font-weight:700;color:var(--red)" id="calcRiskAmt">-20.00</div>
             </div>
           </div>
         </div>
@@ -1307,7 +1307,7 @@
         if (!confirm(`Nominal WD (${amt}) melebihi saldo aktif saat ini (${curBal.toFixed(2)}). Tetap catat?`)) return;
       }
 
-      const defaultCurr = getDisplayCurrency(trades) || 'CHC';
+      const defaultCurr = getDisplayCurrency(trades);
       const note = prompt('Catatan (opsional, misal: WD ke bank / e-wallet):', '') || '';
 
       balanceLogs.unshift({
@@ -1418,14 +1418,20 @@
 
     // === Kalkulator Lot Cent ===
     function updateLotCalculator() {
+      const accCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
+      const balLbl = document.getElementById('calcBalLabel');
+      if (balLbl) balLbl.textContent = `Saldo (${accCurr})`;
       const bal = parseFloat(document.getElementById('calcBalance').value) || 0;
       const riskPct = parseFloat(document.getElementById('calcRiskPct').value) || 0;
       const slPips = parseFloat(document.getElementById('calcSlPips').value) || 0;
       const riskAmt = bal * (riskPct / 100);
-      // Pada akun cent, 0.01 lot ≈ 0.1 cent per pip (atau 1 cent per 10 pips)
-      const lot = (slPips > 0 && riskAmt > 0) ? Math.max(0.01, riskAmt / (slPips * 10)) : 0.01;
+      const isCent = accCurr === 'CHC' || accCurr === 'USC';
+      const lot = (slPips > 0 && riskAmt > 0)
+        ? Math.max(0.01, isCent ? (riskAmt / (slPips * 10)) : (riskAmt / (slPips * 10)))
+        : 0.01;
       document.getElementById('calcLotOut').textContent = `${lot.toFixed(2)} Lot`;
-      document.getElementById('calcRiskAmt').textContent = `-${riskAmt.toFixed(2)} CHC (≈ ${(riskAmt / 100).toFixed(2)} CHF)`;
+      const centNote = isCent ? ` (≈ ${(riskAmt / 100).toFixed(2)} ${accCurr === 'CHC' ? 'CHF' : 'USD'})` : '';
+      document.getElementById('calcRiskAmt').textContent = `-${riskAmt.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${accCurr}${centNote}`;
     }
 
     ['calcBalance', 'calcRiskPct', 'calcSlPips'].forEach(id => {
@@ -2448,8 +2454,10 @@ Data sekarang akan diganti.`)) return;
 
     function getDisplayCurrency(filtered) {
       if (activeCurrencyFilter) return activeCurrencyFilter;
-      const set = new Set(filtered.map(t => t.currency || 'CHC'));
-      return set.size === 1 ? [...set][0] : '';
+      const accCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
+      if (!filtered || !filtered.length) return accCurr;
+      const set = new Set(filtered.map(t => t.currency || accCurr));
+      return set.size === 1 ? [...set][0] : accCurr;
     }
 
     function getCentSubtext(amount, curr) {
@@ -2467,7 +2475,7 @@ Data sekarang akan diganti.`)) return;
       const tl = parseFloat(document.getElementById('targetLoss').value) || 0;
       const totalAllNet = trades.reduce((s, t) => s + (t.profit || 0), 0);
       const net = filtered.reduce((s, t) => s + (t.profit || 0), 0);
-      const curr = getDisplayCurrency(filtered) || 'CHC';
+      const curr = getDisplayCurrency(filtered);
 
       const totalDep = balanceLogs.filter(x => x.type === 'deposit').reduce((s, x) => s + x.amount, 0);
       const totalWD = balanceLogs.filter(x => x.type === 'withdraw').reduce((s, x) => s + x.amount, 0);
@@ -3302,7 +3310,7 @@ Data sekarang akan diganti.`)) return;
         if (p > 0) { wins++; gP += p; }
         else if (p < 0) { gL += Math.abs(p); }
       });
-      const curr = getDisplayCurrency(filtered) || 'CHC';
+      const curr = getDisplayCurrency(filtered);
       const wr = filtered.length ? (wins / filtered.length) * 100 : 0;
       const pf = gL > 0 ? gP / gL : (gP > 0 ? Infinity : 0);
 
@@ -3622,8 +3630,16 @@ Data sekarang akan diganti.`)) return;
       evalLogs = (acc.evalLogs && typeof acc.evalLogs === 'object') ? acc.evalLogs : {};
       const currSel = document.getElementById('defaultCurrency');
       if (currSel && acc.currency) {
-        const exists = [...currSel.options].some(o => o.value === acc.currency);
-        if (exists) currSel.value = acc.currency;
+        const up = String(acc.currency).toUpperCase().trim();
+        let exists = [...currSel.options].some(o => o.value === up);
+        if (!exists && up !== 'AUTO') {
+          const opt = document.createElement('option');
+          opt.value = up;
+          opt.textContent = up;
+          currSel.appendChild(opt);
+          exists = true;
+        }
+        if (exists) currSel.value = up;
       }
     }
 
@@ -3659,6 +3675,17 @@ Data sekarang akan diganti.`)) return;
       if (delBtn) delBtn.disabled = accounts.length <= 1;
     }
 
+    function onAccountCurrencySelectChange() {
+      const acc = getActiveAccount();
+      const sel = document.getElementById('defaultCurrency');
+      if (acc && sel && sel.value && sel.value !== 'AUTO') {
+        acc.currency = sel.value;
+        persistAccounts();
+        renderAccountBar();
+        render();
+      }
+    }
+
     function switchAccount(id) {
       if (!id || id === activeAccountId) return;
       persistAccounts();
@@ -3671,6 +3698,7 @@ Data sekarang akan diganti.`)) return;
       syncGlobalsFromActiveAccount();
       loadTargets();
       loadEvalJournal();
+      updateLotCalculator();
       renderAccountBar();
       render();
     }
