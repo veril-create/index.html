@@ -488,7 +488,6 @@
       color: var(--accent);
       background: rgba(124, 58, 237, 0.09);
     }
-    /* Luxury Executive Dashboard Hero Card */
     .lux-hero {
       background:
         radial-gradient(circle at 88% 12%, rgba(251, 191, 36, 0.22), transparent 44%),
@@ -549,7 +548,7 @@
       display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 13px;
     }
     .backup-row { display: flex; gap: 8px; flex-wrap: wrap; }
-      .account-bar {
+    .account-bar {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 10px 14px 4px; flex-wrap: wrap;
     }
@@ -659,7 +658,6 @@
           <div class="progress-track"><div class="progress-fill" id="targetBarFill" style="width:0%"></div></div>
         </div>
 
-        <!-- Overview Sparkline + Equity + Skor Disiplin di Dashboard -->
         <div id="dashAnalyticsWrap" class="hidden">
           <div class="card">
             <div class="card-title">
@@ -783,7 +781,6 @@
           </div>
         </div>
 
-        <!-- Checklist Disiplin -->
         <div class="card">
           <div class="card-title">
             <div class="card-title-left"><span class="dot"></span> Checklist Sebelum Entry</div>
@@ -797,7 +794,6 @@
           </div>
         </div>
 
-        <!-- Kalkulator Lot Akun Cent -->
         <div class="card">
           <div class="card-title">
             <div class="card-title-left"><span class="dot"></span> Kalkulator Lot Cent (CHC / USC)</div>
@@ -1011,7 +1007,6 @@
     <footer>MT5 Rekap Pro · Pasang ke Layar Utama untuk akses cepat</footer>
   </div>
 
-  <!-- Bottom Navigation Bar -->
   <nav class="bottom-nav" aria-label="Menu Utama">
     <button class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard')">
       <span class="ni-ico">🏛️</span>
@@ -1031,7 +1026,6 @@
     </button>
   </nav>
 
-  <!-- Modal Panduan Layar Utama -->
   <div class="modal-backdrop" id="installModal" onclick="if(event.target===this)closeInstallHelp()">
     <div class="modal-box">
       <h3>📲 Pasang di Layar Utama HP</h3>
@@ -1079,7 +1073,6 @@
       dec: 11, des: 11, desember: 11
     };
 
-    // === PWA / Homescreen Setup ===
     (function initPWA() {
       try {
         const iconCanvas = document.createElement('canvas');
@@ -1156,7 +1149,6 @@
       document.getElementById('installModal').classList.remove('show');
     }
 
-    // === Helper Functions ===
     function escapeHTML(val) {
       return String(val ?? '')
         .replace(/&/g, '&amp;')
@@ -1240,7 +1232,9 @@
     }
 
     function saveTrades() {
-      localStorage.setItem('mt5_trades', JSON.stringify(trades));
+      try {
+        localStorage.setItem('mt5_trades', JSON.stringify(trades));
+      } catch (e) {}
       persistAccounts();
     }
 
@@ -1258,14 +1252,18 @@
     }
 
     function saveTargets() {
-      localStorage.setItem('mt5_init_balance', document.getElementById('initialBalance').value);
-      localStorage.setItem('mt5_target_profit', document.getElementById('targetProfit').value);
-      localStorage.setItem('mt5_target_loss', document.getElementById('targetLoss').value);
+      try {
+        localStorage.setItem('mt5_init_balance', document.getElementById('initialBalance').value);
+        localStorage.setItem('mt5_target_profit', document.getElementById('targetProfit').value);
+        localStorage.setItem('mt5_target_loss', document.getElementById('targetLoss').value);
+      } catch (e) {}
       persistAccounts();
     }
 
     function saveBalanceLogs() {
-      localStorage.setItem('mt5_balance_logs', JSON.stringify(balanceLogs));
+      try {
+        localStorage.setItem('mt5_balance_logs', JSON.stringify(balanceLogs));
+      } catch (e) {}
       persistAccounts();
     }
 
@@ -1307,7 +1305,7 @@
         if (!confirm(`Nominal WD (${amt}) melebihi saldo aktif saat ini (${curBal.toFixed(2)}). Tetap catat?`)) return;
       }
 
-      const defaultCurr = getDisplayCurrency(trades);
+      const defaultCurr = getEffectiveInputCurrency() || getDisplayCurrency(trades);
       const note = prompt('Catatan (opsional, misal: WD ke bank / e-wallet):', '') || '';
 
       balanceLogs.unshift({
@@ -1366,12 +1364,18 @@
 
     function loadTargets() {
       const acc = getActiveAccount();
-      const initBal = (acc && acc.initialBalance !== undefined) ? acc.initialBalance : (localStorage.getItem('mt5_init_balance') || '');
-      const tpVal = (acc && acc.targetProfit !== undefined) ? acc.targetProfit : (localStorage.getItem('mt5_target_profit') || '');
-      const tlVal = (acc && acc.targetLoss !== undefined) ? acc.targetLoss : (localStorage.getItem('mt5_target_loss') || '');
+      const legacyInit = localStorage.getItem('mt5_init_balance') || '';
+      const legacyTp = localStorage.getItem('mt5_target_profit') || '';
+      const legacyTl = localStorage.getItem('mt5_target_loss') || '';
+
+      const initBal = (acc && acc.initialBalance !== undefined && acc.initialBalance !== '') ? acc.initialBalance : legacyInit;
+      const tpVal = (acc && acc.targetProfit !== undefined && acc.targetProfit !== '') ? acc.targetProfit : legacyTp;
+      const tlVal = (acc && acc.targetLoss !== undefined && acc.targetLoss !== '') ? acc.targetLoss : legacyTl;
+
       document.getElementById('initialBalance').value = initBal;
       document.getElementById('targetProfit').value = tpVal;
       document.getElementById('targetLoss').value = tlVal;
+
       if (initBal) {
         const totalTradeNet = trades.reduce((s, t) => s + (t.profit || 0), 0);
         const totalDep = balanceLogs.filter(x => x.type === 'deposit').reduce((s, x) => s + x.amount, 0);
@@ -1381,7 +1385,6 @@
       }
     }
 
-    // === Checklist Disiplin ===
     function loadChecklist() {
       try {
         const saved = JSON.parse(localStorage.getItem('mt5_checklist') || '{}');
@@ -1398,7 +1401,9 @@
         state[cb.dataset.chk] = cb.checked;
         cb.closest('.check-item').classList.toggle('checked', cb.checked);
       });
-      localStorage.setItem('mt5_checklist', JSON.stringify(state));
+      try {
+        localStorage.setItem('mt5_checklist', JSON.stringify(state));
+      } catch (e) {}
     }
 
     function resetChecklist() {
@@ -1406,7 +1411,9 @@
         cb.checked = false;
         cb.closest('.check-item').classList.remove('checked');
       });
-      localStorage.removeItem('mt5_checklist');
+      try {
+        localStorage.removeItem('mt5_checklist');
+      } catch (e) {}
     }
 
     document.querySelectorAll('#preChecklist input[type="checkbox"]').forEach(cb => {
@@ -1416,9 +1423,8 @@
       });
     });
 
-    // === Kalkulator Lot Cent ===
     function updateLotCalculator() {
-      const accCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
+      const accCurr = getEffectiveInputCurrency();
       const balLbl = document.getElementById('calcBalLabel');
       if (balLbl) balLbl.textContent = `Saldo (${accCurr})`;
       const bal = parseFloat(document.getElementById('calcBalance').value) || 0;
@@ -1427,7 +1433,7 @@
       const riskAmt = bal * (riskPct / 100);
       const isCent = accCurr === 'CHC' || accCurr === 'USC';
       const lot = (slPips > 0 && riskAmt > 0)
-        ? Math.max(0.01, isCent ? (riskAmt / (slPips * 10)) : (riskAmt / (slPips * 10)))
+        ? Math.max(0.01, riskAmt / (slPips * 10))
         : 0.01;
       document.getElementById('calcLotOut').textContent = `${lot.toFixed(2)} Lot`;
       const centNote = isCent ? ` (≈ ${(riskAmt / 100).toFixed(2)} ${accCurr === 'CHC' ? 'CHF' : 'USD'})` : '';
@@ -1438,11 +1444,13 @@
       document.getElementById(id).addEventListener('input', updateLotCalculator);
     });
 
-    // === Backup & Restore ===
     function backupData() {
+      persistAccounts();
       const data = {
         version: 6,
         exportedAt: new Date().toISOString(),
+        accounts,
+        activeAccountId,
         trades,
         balanceLogs,
         evalLogs,
@@ -1466,11 +1474,30 @@
       reader.onload = ev => {
         try {
           const data = JSON.parse(ev.target.result);
-          if (!data || !Array.isArray(data.trades)) throw new Error('Format tidak valid');
-          const cleanList = data.trades.map(sanitizeTradeItem).filter(Boolean);
-          if (!confirm(`Restore ${cleanList.length} trade?
-Data sekarang akan diganti.`)) return;
-          trades = cleanList;
+          if (!data || (!Array.isArray(data.trades) && !Array.isArray(data.accounts))) {
+            throw new Error('Format tidak valid');
+          }
+          const cleanList = Array.isArray(data.trades) ? data.trades.map(sanitizeTradeItem).filter(Boolean) : [];
+          if (!confirm(`Restore data backup?\nData sekarang akan diperbarui.`)) return;
+
+          if (Array.isArray(data.accounts) && data.accounts.length) {
+            accounts = data.accounts.map((a, idx) => ({
+              id: a.id ? String(a.id) : `acc-${idx + 1}`,
+              name: String(a.name || `Akun ${idx + 1}`).slice(0, 32),
+              currency: String(a.currency || 'CHC').toUpperCase().slice(0, 6) || 'CHC',
+              initialBalance: a.initialBalance ?? '',
+              targetProfit: a.targetProfit ?? '',
+              targetLoss: a.targetLoss ?? '',
+              trades: Array.isArray(a.trades) ? a.trades.map(sanitizeTradeItem).filter(Boolean) : [],
+              balanceLogs: Array.isArray(a.balanceLogs) ? a.balanceLogs : [],
+              evalLogs: (a.evalLogs && typeof a.evalLogs === 'object') ? a.evalLogs : {}
+            }));
+            activeAccountId = accounts.some(a => a.id === data.activeAccountId) ? data.activeAccountId : accounts[0].id;
+            syncGlobalsFromActiveAccount();
+          } else {
+            trades = cleanList;
+          }
+
           if (Array.isArray(data.balanceLogs)) {
             balanceLogs = data.balanceLogs.filter(x => x && Number.isFinite(Number(x.amount))).map(x => ({
               id: x.id ? String(x.id) : makeId(),
@@ -1480,8 +1507,6 @@ Data sekarang akan diganti.`)) return;
               date: String(x.date || toLocalDateKey(new Date())),
               note: String(x.note || '').trim().slice(0, 100)
             }));
-          } else {
-            balanceLogs = [];
           }
           if (data.initialBalance != null) document.getElementById('initialBalance').value = data.initialBalance;
           if (data.targetProfit != null) document.getElementById('targetProfit').value = data.targetProfit;
@@ -1489,14 +1514,14 @@ Data sekarang akan diganti.`)) return;
           if (data.evalLogs && typeof data.evalLogs === 'object') {
             evalLogs = data.evalLogs;
             localStorage.setItem('mt5_eval_logs', JSON.stringify(evalLogs));
-      persistAccounts();
             loadEvalJournal();
           }
           saveTrades();
           saveBalanceLogs();
           saveTargets();
+          renderAccountBar();
           render();
-          alert(`✅ Berhasil restore ${cleanList.length} trade`);
+          alert(`✅ Berhasil restore data.`);
         } catch (err) {
           alert('Gagal restore: ' + err.message);
         } finally {
@@ -1514,6 +1539,26 @@ Data sekarang akan diganti.`)) return;
       'FOMO': 'Impulse / FOMO'
     };
 
+    function getSelectedCurrencyMode() {
+      return document.getElementById('defaultCurrency')?.value || 'AUTO';
+    }
+
+    function getEffectiveInputCurrency() {
+      const sel = getSelectedCurrencyMode();
+      if (sel && sel !== 'AUTO') return sel;
+      return (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
+    }
+
+    function applyCurrencyToParsedList(list) {
+      if (!Array.isArray(list) || !list.length) return [];
+      const mode = getSelectedCurrencyMode();
+      const accCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
+      return list.map(item => {
+        const finalCurr = (mode !== 'AUTO') ? mode : (item.currency || accCurr);
+        return { ...item, currency: finalCurr };
+      });
+    }
+
     function toggleTag(btn) {
       btn.classList.toggle('active');
       selectedTags = [...document.querySelectorAll('.tag-btn.active')].map(b => b.dataset.tag);
@@ -1526,28 +1571,47 @@ Data sekarang akan diganti.`)) return;
     function renderOcrPreview(list) {
       const box = document.getElementById('ocrPreviewBox');
       if (!box) return;
-      if (!list || !list.length) {
+      const mapped = applyCurrencyToParsedList(list);
+      if (!mapped.length) {
         box.classList.remove('show');
         box.innerHTML = '';
         return;
       }
-      const total = list.reduce((s, t) => s + (t.profit || 0), 0);
-      const curr = list[0].currency || 'CHC';
+      const mode = getSelectedCurrencyMode();
+      const currencies = new Set(mapped.map(t => t.currency || 'CHC'));
+      const total = mapped.reduce((s, t) => s + (t.profit || 0), 0);
+
+      let headerTotalHtml = '';
+      if (mode === 'AUTO' && currencies.size > 1) {
+        const byCurr = {};
+        mapped.forEach(t => {
+          const c = t.currency || 'CHC';
+          byCurr[c] = (byCurr[c] || 0) + (t.profit || 0);
+        });
+        headerTotalHtml = Object.entries(byCurr)
+          .map(([c, val]) => `<span class="${val >= 0 ? 'g' : 'r'}" style="margin-left:6px">${formatMoney(val, c)}</span>`)
+          .join('');
+      } else {
+        const curr = (mode !== 'AUTO') ? mode : ([...currencies][0] || 'CHC');
+        headerTotalHtml = `<span class="${total >= 0 ? 'g' : 'r'}">${formatMoney(total, curr)}</span>`;
+      }
+
       box.classList.add('show');
       box.innerHTML = `
         <div class="ocr-preview-title">
-          <span>📋 Konfirmasi Hasil Baca (${list.length} Trade)</span>
-          <span class="${total >= 0 ? 'g' : 'r'}">${formatMoney(total, curr)}</span>
+          <span>📋 Konfirmasi Hasil Baca (${mapped.length} Trade)</span>
+          <div>${headerTotalHtml}</div>
         </div>
-        ${list.map(t => {
+        ${mapped.map(t => {
           const dir = t.type && t.type !== '-' ? t.type.toUpperCase() : '-';
           const lotStr = t.volume != null ? ` · ${t.volume} lot` : '';
+          const itemCurr = (mode !== 'AUTO') ? mode : (t.currency || 'CHC');
           return `<div class="ocr-preview-item">
             <div>
               <span>${escapeHTML(t.symbol)}</span>
               <span style="color:var(--muted);font-size:0.7rem">${escapeHTML(dir)}${escapeHTML(lotStr)}</span>
             </div>
-            <span class="${t.profit >= 0 ? 'g' : 'r'}">${formatMoney(t.profit, t.currency || curr)}</span>
+            <span class="${t.profit >= 0 ? 'g' : 'r'}">${formatMoney(t.profit, itemCurr)}</span>
           </div>`;
         }).join('')}
       `;
@@ -1558,7 +1622,6 @@ Data sekarang akan diganti.`)) return;
       selectedTags = [];
     }
 
-    // === Upload & OCR ===
     const dropZone = document.getElementById('dropZone');
     const imgInput = document.getElementById('imgInput');
     dropZone.addEventListener('click', () => imgInput.click());
@@ -1644,12 +1707,12 @@ Data sekarang akan diganti.`)) return;
 
       const fullRaw = combinedText.join('\n\n---\n\n');
       document.getElementById('pasteArea').value = fullRaw;
-      const list = parseMultipleTrades(fullRaw);
+      const list = applyCurrencyToParsedList(parseMultipleTrades(fullRaw));
       bar.style.width = '100%';
 
       if (list.length) {
         const total = list.reduce((s, t) => s + (t.profit || 0), 0);
-        const curr = list[0].currency || '';
+        const curr = list[0].currency || getEffectiveInputCurrency();
         txt.textContent = `✅ Ketemu ${list.length} trade unik · Total ${formatMoney(total, curr)}`;
         syncCurrencySelectFromParsed(list);
         document.getElementById('btnTambah').disabled = false;
@@ -1681,6 +1744,9 @@ Data sekarang akan diganti.`)) return;
 
     function syncCurrencySelectFromParsed(list) {
       if (!Array.isArray(list) || !list.length) return;
+      const mode = getSelectedCurrencyMode();
+      // Jika pengguna sudah memilih mata uang spesifik (bukan AUTO), jangan timpa pilihan pengguna
+      if (mode !== 'AUTO') return;
       const det = list[0].currency;
       const sel = document.getElementById('defaultCurrency');
       if (det && sel && [...sel.options].some(o => o.value === det)) {
@@ -1689,7 +1755,7 @@ Data sekarang akan diganti.`)) return;
     }
 
     document.getElementById('pasteArea').addEventListener('input', e => {
-      const list = parseMultipleTrades(e.target.value);
+      const list = applyCurrencyToParsedList(parseMultipleTrades(e.target.value));
       syncCurrencySelectFromParsed(list);
       document.getElementById('btnTambah').disabled = list.length === 0;
       renderOcrPreview(list);
@@ -1714,7 +1780,6 @@ Data sekarang akan diganti.`)) return;
       c.height = h + pad * 2;
       const ctx = c.getContext('2d');
 
-      // Deteksi apakah tema screenshot terang (background putih) atau gelap
       const probe = document.createElement('canvas');
       probe.width = 32;
       probe.height = 32;
@@ -1742,8 +1807,6 @@ Data sekarang akan diganti.`)) return;
         const sat = maxC - minC;
 
         if (isLightBg) {
-          // Pada background putih: teks berwarna (hijau profit / merah loss / biru beli) punya saturasi tinggi.
-          // Gelapkan semua piksel berwarna agar kontras tajam terhadap putih!
           if (sat > 35 && minC < 215) {
             const dark = Math.max(0, Math.min(90, minC * 0.45));
             d[i] = d[i + 1] = d[i + 2] = dark;
@@ -1753,7 +1816,6 @@ Data sekarang akan diganti.`)) return;
             d[i] = d[i + 1] = d[i + 2] = lum;
           }
         } else {
-          // Pada background gelap: terang-kan teks berwarna (hijau/merah/biru/putih)
           if (sat > 35 && maxC > 75) {
             const bright = Math.min(255, Math.max(210, maxC * 1.25));
             d[i] = d[i + 1] = d[i + 2] = bright;
@@ -1795,11 +1857,11 @@ Data sekarang akan diganti.`)) return;
         });
         const raw = (result.data.text || '').trim();
         document.getElementById('pasteArea').value = raw;
-        const list = parseMultipleTrades(raw);
+        const list = applyCurrencyToParsedList(parseMultipleTrades(raw));
         syncCurrencySelectFromParsed(list);
         if (list.length) {
           const total = list.reduce((s, t) => s + (t.profit || 0), 0);
-          const curr = list[0].currency || '';
+          const curr = list[0].currency || getEffectiveInputCurrency();
           txt.textContent = `✅ Ketemu ${list.length} trade · Total ${formatMoney(total, curr)}`;
           document.getElementById('btnTambah').disabled = false;
           renderOcrPreview(list);
@@ -1825,9 +1887,6 @@ Data sekarang akan diganti.`)) return;
         .replace(/\s+/g, '')
         .replace(/[^\d.,\-+]/g, '');
 
-      // Jika ada koma dan titik:
-      // Contoh US/MT5: 940,012.83 -> koma pemisah ribuan, titik pemisah desimal
-      // Contoh ID: 940.012,83 -> titik pemisah ribuan, koma pemisah desimal
       if (s.includes(',') && s.includes('.')) {
         const lastComma = s.lastIndexOf(',');
         const lastDot = s.lastIndexOf('.');
@@ -1838,11 +1897,9 @@ Data sekarang akan diganti.`)) return;
         }
       } else if (s.includes(',')) {
         const commaParts = s.split(',');
-        // Jika tepat 1 koma dan diikuti tepat 2 digit desimal (misal +12,83 atau -40,46), anggap koma sebagai desimal
         if (commaParts.length === 2 && /^\d{1,2}$/.test(commaParts[1].replace(/[^\d]/g, ''))) {
           s = commaParts[0] + '.' + commaParts[1];
         } else {
-          // Selain itu (misal 940,012), koma adalah pemisah ribuan
           s = s.replace(/,/g, '');
         }
       } else if (s.includes('.')) {
@@ -1861,12 +1918,10 @@ Data sekarang akan diganti.`)) return;
     function parsePriceToken(tok) {
       if (!tok) return null;
       const clean = String(tok).trim().replace(/\s+/g, '');
-      // Jika ada koma diikuti tepat 3 digit di akhir (format ribuan MT5 seperti 3,719.319 atau 3.719,319)
       if (/^[+-]?[\d.,]+,\d{3}$/.test(clean) && !clean.includes('.')) {
         const n = parseFloat(clean.replace(/,/g, ''));
         return Number.isFinite(n) ? n : null;
       }
-      // Jika ada titik diikuti tepat 3 digit (seperti harga XAU/USD 3701.958 atau 3.701,958)
       if (/^[+-]?\d{1,2}[.,]\d{3}(?:[.,]\d{1,3})?$/.test(clean)) {
         const n = parseFloat(clean.replace(/,/g, ''));
         return Number.isFinite(n) ? n : null;
@@ -1877,7 +1932,6 @@ Data sekarang akan diganti.`)) return;
     function parseOneTrade(block) {
       if (!block || !block.trim()) return null;
 
-      // Bersihkan spasi di tengah angka ribuan (misal "3 619.639" -> "3619.639", "3 620.607" -> "3620.607")
       const normalizedSpacedNums = block.replace(/(?<=\d)\s+(?=\d)/g, '');
       const full = normalizedSpacedNums.replace(/\s+/g, ' ').trim();
 
@@ -1890,7 +1944,6 @@ Data sekarang akan diganti.`)) return;
 
       const extractPairFromText = (str) => {
         if (!str) return null;
-        // 1. Cari format eksplisit dengan slash atau pemisah umum (XAU/USD, BTC/USD, EUR/USD, dll.)
         const slashMatch = str.match(/\b([A-Za-z]{2,6})\s*[\/\\|]\s*([A-Za-z]{2,6})\b/);
         if (slashMatch) {
           const left = slashMatch[1].toUpperCase();
@@ -1898,11 +1951,9 @@ Data sekarang akan diganti.`)) return;
           const pair = `${left}/${right}`;
           if (!isCurrencyToken(pair)) return normalizePairSymbol(pair);
         }
-        // 2. Cari alias pair populer termasuk suffix cent/micro seperti XAUUSDc, BTCUSDc, EURUSDm
         const knownMatch = str.match(/\b(XAU[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|XAG[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|BTC[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|ETH[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|SOL[A-Z0-9]*\s*\/?\s*USD[A-Za-z0-9]*|EUR\s*\/?\s*USD[A-Za-z0-9]*|GBP\s*\/?\s*USD[A-Za-z0-9]*|AUD\s*\/?\s*USD[A-Za-z0-9]*|USD\s*\/?\s*JPY[A-Za-z0-9]*|USD\s*\/?\s*CHF[A-Za-z0-9]*|USD\s*\/?\s*CAD[A-Za-z0-9]*)\b/i);
         if (knownMatch) return normalizePairSymbol(knownMatch[1]);
 
-        // 3. Cari token 6+ huruf (pair forex/kripto tanpa slash) yang bukan kode mata uang tunggal
         const sixMatch = str.match(/\b([A-Za-z]{6}[A-Za-z0-9c.#_-]{0,4})\b/g) || [];
         for (const cand of sixMatch) {
           const base3 = cand.slice(0, 3).toUpperCase();
@@ -1970,20 +2021,17 @@ Data sekarang akan diganti.`)) return;
       const tpLbl = full.match(/(?:batas untung|take profit|t\s*\/\s*p)\s*[:#]?\s*([\d.,]+)/i);
       if (tpLbl) tpPrice = parsePriceToken(tpLbl[1]);
 
-      // Deteksi pola harga open -> close (termasuk panah OCR seperti ->, >, », ->, atau spasi setelah harga close)
       const pm = full.match(/([\d.,]{3,}\.\d{2,5})\s*(?:→|->|–>|—>|»|>|›)\s*([\d.,]{3,}\.\d{2,5})/);
       if (pm) {
         openPrice = parsePriceToken(pm[1]);
         closePrice = parsePriceToken(pm[2]);
       }
 
-      // Kumpulkan hanya harga pembukaan, penutupan, SL, dan TP yang benar-benar teridentifikasi sebagai level harga
       const excludedPriceValues = [openPrice, closePrice, slPrice, tpPrice].filter(v => v !== null && Number.isFinite(v));
 
       const isPriceLevel = (val, rawToken = '') => {
         if (val === null || !Number.isFinite(val)) return false;
         const cleanTok = String(rawToken || '').trim();
-        // Token harga tanpa koma ribuan yang memiliki 3-5 angka di belakang titik (misal 3598.500 atau 1.08452)
         if (cleanTok && !cleanTok.includes(',') && /^[+-]?\d+\.\d{3,5}$/.test(cleanTok)) return true;
         return excludedPriceValues.some(ev => Math.abs(Math.abs(val) - Math.abs(ev)) < 0.005);
       };
@@ -1991,8 +2039,6 @@ Data sekarang akan diganti.`)) return;
       let profit = null;
       let detectedCurrency = null;
 
-      // 1. Cari nominal profit/loss eksplisit di dekat satuan mata uang (IDR / CHC / CHF / USD / USC / dll.), abaikan Swap / Komisi / #Tiket / Tanggal
-      const currMatches = [...full.matchAll(/(?:(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT|US\$|A\$|C\$|€|£|¥|Rp)\s*)?([+\-–—−]?\s*\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|[+\-–—−]?\s*\d+(?:[.,]\d{1,2})?)\s*(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT|US\$|A\$|C\$|€|£|¥|Rp)?(?=$|\s|[^\d.,])/gi)];
       const mapCurrSym = (rawSym) => {
         if (!rawSym) return null;
         const u = String(rawSym).toUpperCase().trim();
@@ -2005,16 +2051,20 @@ Data sekarang akan diganti.`)) return;
         if (u === 'RP') return 'IDR';
         return u;
       };
+
+      // Prioritaskan deteksi mata uang eksplisit CHC / USC / CHF / IDR / EUR / GBP / JPY / AUD / CAD / USDT
+      // Jangan biarkan nama pair (seperti /USD pada XAU/USD) terdeteksi sebagai mata uang profit
+      const currMatches = [...full.matchAll(/(?:^|[\s:+\-])(CHC|USC|CHF|EUR|GBP|JPY|AUD|CAD|IDR|USDT|A\$|C\$|€|£|¥|Rp)\s*([+\-–—−]?\s*\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|[+\-–—−]?\s*\d+(?:[.,]\d{1,2})?)|([+\-–—−]?\s*\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|[+\-–—−]?\s*\d+(?:[.,]\d{1,2})?)\s*(CHC|USC|CHF|EUR|GBP|JPY|AUD|CAD|IDR|USDT|A\$|C\$|€|£|¥|Rp)(?=$|\s|[^\d.,])/gi)];
       for (const m of currMatches) {
         const preCurr = mapCurrSym(m[1]);
-        const numTok = m[2];
-        const postCurr = mapCurrSym(m[3]);
+        const numTok = m[2] || m[3];
+        const postCurr = mapCurrSym(m[4]);
         const pairCurr = preCurr || postCurr;
         if (!pairCurr) continue;
         const idx = m.index || 0;
         const prefix = full.slice(Math.max(0, idx - 25), idx).toLowerCase();
         if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|buka|open/.test(prefix)) continue;
-        const cand = parseNumber(numTok, pairCurr);
+        const cand = parseNumber(numTok);
         if (cand !== null && Math.abs(cand) > 0.004 && !isPriceLevel(cand, numTok)) {
           profit = cand;
           detectedCurrency = pairCurr;
@@ -2022,11 +2072,8 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
-      // 2. Pola khusus kartu riwayat MT5: setelah harga close (3 desimal), angka 2 desimal (positif tanpa '+' maupun negatif dengan '-') adalah Profit/Loss!
-      // Contoh: "3619.639 -> 3620.607 40.46" atau "3619.639 -> 3615.100 -226.90"
       if (profit === null && pm) {
         const afterClose = full.slice((pm.index || 0) + pm[0].length);
-        // Potong sebelum #tiket atau S/L atau T/P
         const profitZone = afterClose.split(/(?=#\d+|\b(?:s\s*\/\s*l|t\s*\/\s*p|buka|swap|komisi|stop loss|take profit)\b)/i)[0];
         const pCandMatch = profitZone.match(/([+\-–—−]?\s*\d{1,5}[.,]\d{2})(?!\d)/);
         if (pCandMatch) {
@@ -2037,7 +2084,6 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
-      // 3. Label eksplisit Profit / Loss / Untung / Rugi
       if (profit === null) {
         const lblMatch = full.match(/(?:profit|loss|untung|rugi|hasil|net)\s*[:=]?\s*([+\-–—−]?\s*[\d,]{1,6}(?:[.,]\d{1,2})?)/i);
         if (lblMatch) {
@@ -2051,7 +2097,6 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
-      // 4. Angka bertanda + atau - eksplisit
       if (profit === null) {
         const signedMatches = full.match(/[+\-–—−]\s*\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|[+\-–—−]\s*\d+(?:[.,]\d{1,2})?/g) || [];
         const signedCands = signedMatches
@@ -2061,13 +2106,11 @@ Data sekarang akan diganti.`)) return;
         if (signedCands.length) profit = signedCands[signedCands.length - 1];
       }
 
-      // 5. Angka 2 desimal (misal 40.46 atau -12.30) pada baris terpisah (bukan Swap / Komisi / Harga)
       if (profit === null) {
         const lines = normalizedSpacedNums.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
           if (/komisi|commission|swap|saldo|balance|kredit|credit|margin|free|equity|tiket|ticket|waktu|time|harga|price|buka|s\s*\/\s*l|t\s*\/\s*p|^#/i.test(line)) continue;
-          // Lewati baris yang merupakan timestamp (mengandung ':' jam:menit)
           if (/\d{1,2}:\d{2}/.test(line)) continue;
           const m = line.match(/^([+\-–—−]?\s*\d{1,5}[.,]\d{2})\s*(?:CHC|CHF|USD|USC|EUR|GBP|JPY)?$/i);
           if (m) {
@@ -2080,7 +2123,6 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
-      // 6. Fallback hitung dari selisih harga & volume jika profit tetap tidak terbaca
       if (profit === null && openPrice !== null && closePrice !== null && volume !== null) {
         const diff = (type === 'sell' || type === 'short') ? (openPrice - closePrice) : (closePrice - openPrice);
         if (/XAU/i.test(symbol || '')) {
@@ -2095,15 +2137,9 @@ Data sekarang akan diganti.`)) return;
         }
       }
 
-      if (!detectedCurrency) {
-        const withoutPairs = full.replace(/\b[A-Za-z]{2,6}\s*[\/\\|]\s*[A-Za-z]{2,6}\b/g, ' ');
-        const anyCurr = withoutPairs.match(/\b(CHC|CHF|USD|USC|EUR|GBP|JPY|AUD|CAD|IDR|USDT)\b|(?:US\$|A\$|C\$|€|£|¥|Rp)/i);
-        if (anyCurr) detectedCurrency = mapCurrSym(anyCurr[1] || anyCurr[0]);
-      }
-
-      const selectedCurr = document.getElementById('defaultCurrency')?.value || 'AUTO';
+      const selectedCurr = getSelectedCurrencyMode();
       const accDefaultCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
-      const currency = detectedCurrency ? detectedCurrency : (selectedCurr !== 'AUTO' ? selectedCurr : accDefaultCurr);
+      const currency = (selectedCurr !== 'AUTO') ? selectedCurr : (detectedCurrency || accDefaultCurr);
 
       let openTime = '', closeTime = '';
       const numTimes = full.match(/\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}\s+\d{1,2}[:.]\d{2}(?:[:.]\d{2})?/g) || [];
@@ -2286,7 +2322,7 @@ Data sekarang akan diganti.`)) return;
 
     function tambahKeRekap() {
       const text = document.getElementById('pasteArea').value;
-      const list = parseMultipleTrades(text);
+      const list = applyCurrencyToParsedList(parseMultipleTrades(text));
       if (!list.length) return alert('Belum ketemu data profit. Pastikan ada angka profit di teks.');
 
       const existingTickets = new Set(trades.map(t => t.ticket).filter(Boolean));
@@ -2303,13 +2339,19 @@ Data sekarang akan diganti.`)) return;
 
       const note = document.getElementById('tradeNote').value.trim();
       const setup = document.getElementById('tradeSetup')?.value || '';
+      const mode = getSelectedCurrencyMode();
       const acc = getActiveAccount();
-      if (acc && trades.length === 0 && baru[0]?.currency) {
+      if (acc && mode !== 'AUTO') {
+        acc.currency = mode;
+      } else if (acc && trades.length === 0 && baru[0]?.currency) {
         acc.currency = baru[0].currency;
       }
+
       for (const data of [...baru].reverse()) {
+        const finalCurr = (mode !== 'AUTO') ? mode : (data.currency || acc?.currency || 'CHC');
         trades.unshift({
           ...data,
+          currency: finalCurr,
           setup,
           note,
           tags: [...selectedTags],
@@ -2341,8 +2383,7 @@ Data sekarang akan diganti.`)) return;
       const profit = parseNumber(profInput);
       if (profit === null) return alert('Nominal profit/loss tidak valid.');
 
-      const selectedCurr = document.getElementById('defaultCurrency')?.value || 'AUTO';
-      const currency = selectedCurr !== 'AUTO' ? selectedCurr : (parsed.currency || 'CHC');
+      const currency = getEffectiveInputCurrency();
       const note = document.getElementById('tradeNote').value.trim();
       const setup = document.getElementById('tradeSetup')?.value || '';
 
@@ -2451,6 +2492,8 @@ Data sekarang akan diganti.`)) return;
 
     function getDisplayCurrency(filtered) {
       if (activeCurrencyFilter) return activeCurrencyFilter;
+      const mode = getSelectedCurrencyMode();
+      if (mode && mode !== 'AUTO') return mode;
       const accCurr = (typeof getActiveAccount === 'function' && getActiveAccount()?.currency) || 'CHC';
       if (!filtered || !filtered.length) return accCurr;
       const set = new Set(filtered.map(t => t.currency || accCurr));
@@ -2644,7 +2687,6 @@ Data sekarang akan diganti.`)) return;
       const wins = filtered.filter(t => (t.profit || 0) > 0).length;
       const wr = total ? (wins / total) * 100 : 0;
 
-      // Hitung skor disiplin gabungan: Win Rate (50%), Checklist aktif (25%), Tanpa tag FOMO / Setup jelas (25%)
       const chkTotal = document.querySelectorAll('#preChecklist input[type="checkbox"]').length || 4;
       const chkDone = document.querySelectorAll('#preChecklist input[type="checkbox"]:checked').length;
       const chkScore = (chkDone / chkTotal) * 25;
@@ -2662,12 +2704,9 @@ Data sekarang akan diganti.`)) return;
       else if (score >= 55) { statusText = 'Cukup Terjaga'; statusColor = '#38bdf8'; }
       else if (score >= 40) { statusText = 'Waspada Emosi'; statusColor = '#fbbf24'; }
 
-      // Semicircle arc length = pi * r = 3.14159 * 96 ≈ 301.6
       const r = 96;
       const arcLen = Math.PI * r;
       const dashOffset = arcLen * (1 - score / 100);
-
-      // Needle endpoint
       const angleRad = Math.PI * (1 - score / 100);
       const cx = 130, cy = 118;
       const nx = cx + (r - 14) * Math.cos(angleRad);
@@ -2950,7 +2989,9 @@ Data sekarang akan diganti.`)) return;
       } else {
         evalLogs[key] = { good, mistake, focus, updatedAt: new Date().toISOString() };
       }
-      localStorage.setItem('mt5_eval_logs', JSON.stringify(evalLogs));
+      try {
+        localStorage.setItem('mt5_eval_logs', JSON.stringify(evalLogs));
+      } catch (e) {}
       persistAccounts();
       const badge = document.getElementById('evalSavedBadge');
       if (badge) {
@@ -3079,8 +3120,7 @@ Data sekarang akan diganti.`)) return;
 
     function updateWeekCompare() {
       const now = new Date();
-      // Awal minggu Senin (Monday-based week)
-      const dayOfWeek = (now.getDay() + 6) % 7; // 0 = Senin ... 6 = Minggu
+      const dayOfWeek = (now.getDay() + 6) % 7;
       const thisStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek);
       const lastStart = new Date(thisStart.getFullYear(), thisStart.getMonth(), thisStart.getDate() - 7);
       let thisNet = 0, thisC = 0, lastNet = 0, lastC = 0;
@@ -3279,6 +3319,7 @@ Data sekarang akan diganti.`)) return;
     }
 
     function switchTab(tabName) {
+      persistAccounts();
       document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
       const target = document.getElementById('tab-' + tabName);
       if (target) target.classList.add('active');
@@ -3397,7 +3438,6 @@ Data sekarang akan diganti.`)) return;
       const baseCapital = initBal + totalDep;
       const growthPct = baseCapital > 0 ? ((totalAllNet / baseCapital) * 100) : 0;
 
-      // Hitung seri sparkline kronologis (dari trade terlama ke terbaru)
       const chrono = [...filtered].reverse();
       let runBal = initBal + totalDep - totalWD;
       let runNet = 0, runW = 0, runGP = 0, runGL = 0;
@@ -3541,6 +3581,7 @@ Data sekarang akan diganti.`)) return;
     }
 
     const ACCOUNTS_STORAGE_KEY = 'mt5_accounts_v1';
+    const ACCOUNTS_BACKUP_KEY = 'mt5_accounts_backup_v1';
     const ACTIVE_ACC_KEY = 'mt5_active_account_id';
     let accounts = [];
     let activeAccountId = null;
@@ -3549,18 +3590,25 @@ Data sekarang akan diganti.`)) return;
       return accounts.find(a => a.id === activeAccountId) || accounts[0] || null;
     }
 
+    function parseAccountsJson(raw) {
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length ? parsed : [];
+    }
+
     function ensureDefaultAccounts() {
       let loaded = [];
       try {
-        const raw = localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length) loaded = parsed;
-        }
+        loaded = parseAccountsJson(localStorage.getItem(ACCOUNTS_STORAGE_KEY));
       } catch (e) { loaded = []; }
 
       if (!loaded.length) {
-        // Migrasi data lama bila ada
+        try {
+          loaded = parseAccountsJson(localStorage.getItem(ACCOUNTS_BACKUP_KEY));
+        } catch (e) { loaded = []; }
+      }
+
+      if (!loaded.length) {
         let legacyTrades = [];
         try {
           const lt = JSON.parse(localStorage.getItem('mt5_trades') || '[]');
@@ -3607,14 +3655,16 @@ Data sekarang akan diganti.`)) return;
       accounts = loaded;
       const savedActive = localStorage.getItem(ACTIVE_ACC_KEY);
       activeAccountId = accounts.some(a => a.id === savedActive) ? savedActive : accounts[0].id;
-      persistAccounts();
       syncGlobalsFromActiveAccount();
+      persistAccounts();
     }
 
     function persistAccounts() {
       syncGlobalsToActiveAccount();
       try {
-        localStorage.setItem(ACCOUNTS_STORAGE_KEY, JSON.stringify(accounts));
+        const serialized = JSON.stringify(accounts);
+        localStorage.setItem(ACCOUNTS_STORAGE_KEY, serialized);
+        localStorage.setItem(ACCOUNTS_BACKUP_KEY, serialized);
         if (activeAccountId) localStorage.setItem(ACTIVE_ACC_KEY, activeAccountId);
       } catch (e) {}
     }
@@ -3679,7 +3729,13 @@ Data sekarang akan diganti.`)) return;
         acc.currency = sel.value;
         persistAccounts();
         renderAccountBar();
+        updateLotCalculator();
         render();
+      }
+      const rawText = document.getElementById('pasteArea')?.value || '';
+      if (rawText.trim()) {
+        const list = applyCurrencyToParsedList(parseMultipleTrades(rawText));
+        renderOcrPreview(list);
       }
     }
 
@@ -3687,7 +3743,9 @@ Data sekarang akan diganti.`)) return;
       if (!id || id === activeAccountId) return;
       persistAccounts();
       activeAccountId = id;
-      localStorage.setItem(ACTIVE_ACC_KEY, activeAccountId);
+      try {
+        localStorage.setItem(ACTIVE_ACC_KEY, activeAccountId);
+      } catch (e) {}
       activeCurrencyFilter = null;
       activePairFilter = null;
       activeSetupFilter = null;
@@ -3754,6 +3812,16 @@ Data sekarang akan diganti.`)) return;
       renderAccountBar();
       render();
     }
+
+    window.addEventListener('beforeunload', () => {
+      persistAccounts();
+    });
+    window.addEventListener('pagehide', () => {
+      persistAccounts();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) persistAccounts();
+    });
 
     ensureDefaultAccounts();
     renderAccountBar();
